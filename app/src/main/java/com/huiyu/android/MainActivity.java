@@ -37,6 +37,7 @@ public class MainActivity extends AppCompatActivity {
     private static final int REQ_MIC = 1001;
 
     private WebView webView;
+    private PermissionRequest pendingPermissionRequest;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -70,14 +71,19 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onPermissionRequest(final PermissionRequest request) {
                 runOnUiThread(() -> {
-                    // 系统级麦克风权限未授予时先申请，再放行网页请求（语音输入用 getUserMedia）。
+                    // 修复竞态：系统级麦克风权限未授予时，先缓存网页请求并弹出系统授权框，
+                    // 等 onRequestPermissionsResult 真正授权落盘后再 request.grant()；
+                    // 否则卓易通等兼容层会在权限尚未生效时就放行 getUserMedia → NotReadableError。
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
                             && ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.RECORD_AUDIO)
                                 != PackageManager.PERMISSION_GRANTED) {
+                        pendingPermissionRequest = request;
                         ActivityCompat.requestPermissions(MainActivity.this,
                                 new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
+                    } else {
+                        // 权限已授予（含启动时已申请的情形），直接放行网页请求。
+                        request.grant(request.getResources());
                     }
-                    request.grant(request.getResources());
                 });
             }
         });
@@ -104,7 +110,20 @@ public class MainActivity extends AppCompatActivity {
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions,
                                           @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        // 麦克风结果由 onPermissionRequest 惰性处理，这里无需额外动作。
+        // 系统麦克风授权真正落定后，再决定放行或拒绝网页的 getUserMedia 请求（消除竞态）。
+        if (requestCode == REQ_MIC && pendingPermissionRequest != null) {
+            PermissionRequest req = pendingPermissionRequest;
+            pendingPermissionRequest = null;
+            try {
+                if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                    req.grant(req.getResources());
+                } else {
+                    req.deny();
+                }
+            } catch (Exception e) {
+                // 请求可能已超时失效，忽略。
+            }
+        }
     }
 
     @Override
