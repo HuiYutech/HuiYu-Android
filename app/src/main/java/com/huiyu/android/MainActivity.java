@@ -85,6 +85,10 @@ public class MainActivity extends AppCompatActivity {
         // JS 桥：与鸿蒙端 HuiYuDownload 对象保持一致。
         webView.addJavascriptInterface(new HuiYuDownload(), "HuiYuDownload");
 
+        // 冷启动清缓存，保证每次打开都加载最新线上资源（与鸿蒙端 removeCache 一致）。
+        // 注意：只清缓存、不清 cookie —— 登录态在关闭 App 后保留，由 clearSession 桥在退出时清理。
+        webView.clearCache(true);
+
         // 启动即申请麦克风权限（网页内 getUserMedia 才能拿到音频流）。
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
                 && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
