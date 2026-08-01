@@ -27,6 +27,16 @@ android {
     }
 }
 
+// 统一 Kotlin stdlib 版本：appcompat 传递的旧版 kotlin-stdlib-jdk7/jdk8 (1.6.21)
+// 与 AGP 自带的 kotlin-stdlib (1.8.22) 含重复类，强制对齐到 1.8.22 消除冲突。
+configurations.all {
+    resolutionStrategy {
+        force 'org.jetbrains.kotlin:kotlin-stdlib:1.8.22'
+        force 'org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.22'
+        force 'org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.22'
+    }
+}
+
 dependencies {
     implementation 'androidx.appcompat:appcompat:1.7.0'
 }
