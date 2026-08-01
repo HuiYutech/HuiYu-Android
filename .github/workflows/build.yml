@@ -32,12 +32,9 @@ jobs:
           gradle-version: '8.9'
           arguments: assembleDebug
 
-      - name: Upload APK to Release
-        uses: softprops/action-gh-release@v2
+      - name: Upload APK artifact
         if: success()
+        uses: actions/upload-artifact@v4
         with:
-          tag_name: v1.0.0
-          name: HuiYu Android Debug APK
-          files: app/build/outputs/apk/debug/*.apk
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          name: app-debug
+          path: app/build/outputs/apk/debug/*.apk
