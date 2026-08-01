@@ -52,7 +52,13 @@ public class MainActivity extends AppCompatActivity {
         ws.setDatabaseEnabled(true);
         ws.setAllowFileAccess(true);
         ws.setAllowContentAccess(true);
-        ws.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        // 默认缓存模式：遵循服务端 Cache-Control。
+        // 服务端已分层配置：入口 index.html = no-store（每次必拉最新），
+        // 业务 JS/CSS = max-age=3600 + ETag 且带 ?v=时间戳（构建即刷新，改动立刻生效），
+        // 字体/第三方库 = 30 天 immutable，API = no-store。
+        // 所以不必禁用缓存：既不会加载到旧版，又能让 9.4MB 导出字体、Vue 库、
+        // 打包 chunk 在首次之后走本地缓存，冷启动基本零下载。
+        ws.setCacheMode(WebSettings.LOAD_DEFAULT);
         ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         ws.setMediaPlaybackRequiresUserGesture(false);
         ws.setLoadWithOverviewMode(true);
@@ -91,9 +97,8 @@ public class MainActivity extends AppCompatActivity {
         // JS 桥：与鸿蒙端 HuiYuDownload 对象保持一致。
         webView.addJavascriptInterface(new HuiYuDownload(), "HuiYuDownload");
 
-        // 冷启动清缓存，保证每次打开都加载最新线上资源（与鸿蒙端 removeCache 一致）。
-        // 注意：只清缓存、不清 cookie —— 登录态在关闭 App 后保留，由 clearSession 桥在退出时清理。
-        webView.clearCache(true);
+        // 不再冷启动清缓存：入口 HTML 与 API 均为 no-store，静态资源带 ?v= 版本号，
+        // 已保证「永远加载最新」；清缓存只会让字体/JS 每次重下（约 10MB+）。
 
         // 启动即申请麦克风权限（网页内 getUserMedia 才能拿到音频流）。
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
@@ -171,12 +176,13 @@ public class MainActivity extends AppCompatActivity {
         @JavascriptInterface
         public void clearSession() {
             runOnUiThread(() -> {
+                // 只清 cookie（Flask 会话登录态就在这里），不清缓存：
+                // 缓存里只有静态资源（字体/JS/CSS），不含用户数据
+                // （入口 HTML 与 API 响应服务端均为 no-store，本就不落盘）。
+                // 顺带清缓存会让下次登录重下约 10MB，得不偿失。
                 android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
                 cm.removeAllCookies(null);
                 cm.flush();
-                if (webView != null) {
-                    webView.clearCache(true);
-                }
             });
         }
 
